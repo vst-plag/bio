@@ -1,0 +1,774 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>VST — Bento Profile</title>
+<meta name="description" content="VST — создаю цифровые сервисы, автоматизацию и веб-проекты. Bento profile." />
+
+<!-- Fonts -->
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet" />
+
+<!-- Tailwind CDN -->
+<script src="https://cdn.tailwindcss.com"></script>
+<script>
+tailwind.config = {
+  theme: {
+    extend: {
+      colors: {
+        base: '#0A0A0A',
+        card: '#141416',
+        line: '#27272A',
+        accent: '#22C55E',
+        mist: '#F4F4F5',
+        zinc2: '#A1A1AA',
+        zinc3: '#52525B',
+      },
+      fontFamily: {
+        grotesk: ['"Space Grotesk"', 'sans-serif'],
+        mono: ['"JetBrains Mono"', 'monospace'],
+      },
+    }
+  }
+}
+</script>
+
+<style>
+  :root{
+    --accent:#22C55E;
+    --mist:#F4F4F5;
+  }
+  *{ -webkit-tap-highlight-color: transparent; }
+  html{ scroll-behavior:smooth; }
+  body{
+    background:#0A0A0A;
+    color:#F4F4F5;
+    font-family:"Space Grotesk",sans-serif;
+    overflow-x:hidden;
+  }
+  ::selection{ background:#22C55E; color:#0A0A0A; }
+
+  /* ---------- background layers ---------- */
+  #bg-canvas{ position:fixed; inset:0; width:100%; height:100%; z-index:0; pointer-events:none; }
+  .bg-grid{
+    position:fixed; inset:0; z-index:0; pointer-events:none;
+    background-image:
+      linear-gradient(rgba(255,255,255,.035) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(255,255,255,.035) 1px, transparent 1px);
+    background-size:56px 56px;
+    mask-image:radial-gradient(ellipse 90% 70% at 50% 0%, black 30%, transparent 100%);
+    -webkit-mask-image:radial-gradient(ellipse 90% 70% at 50% 0%, black 30%, transparent 100%);
+  }
+  .bg-glow{
+    position:fixed; z-index:0; pointer-events:none; border-radius:9999px; filter:blur(90px);
+  }
+  .noise{
+    position:fixed; inset:0; z-index:1; pointer-events:none; opacity:.05; mix-blend-mode:overlay;
+    background-image:url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  }
+
+  /* ---------- bento card: spotlight + tilt ---------- */
+  .bento{
+    --mx:50%; --my:50%;
+    position:relative;
+    background:#141416;
+    border:1px solid #27272A;
+    border-radius:20px;
+    transform-style:preserve-3d;
+    transition:border-color .35s ease, box-shadow .35s ease;
+    will-change:transform;
+    overflow:hidden;
+    isolation:isolate;
+  }
+  /* spotlight glow following cursor (inner) */
+  .bento::before{
+    content:""; position:absolute; inset:0; z-index:0; pointer-events:none;
+    background:radial-gradient(420px circle at var(--mx) var(--my), rgba(34,197,94,.10), rgba(244,244,245,.04) 42%, transparent 68%);
+    opacity:0; transition:opacity .4s ease;
+  }
+  /* spotlight border (the "следящий блик на границах") */
+  .bento::after{
+    content:""; position:absolute; inset:0; z-index:0; pointer-events:none; border-radius:20px; padding:1px;
+    background:radial-gradient(260px circle at var(--mx) var(--my), rgba(34,197,94,.85), rgba(244,244,245,.35) 45%, transparent 70%);
+    -webkit-mask:linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+    -webkit-mask-composite:xor; mask-composite:exclude;
+    opacity:0; transition:opacity .4s ease;
+  }
+  .bento:hover{ border-color:#3F3F46; box-shadow:0 24px 60px -24px rgba(0,0,0,.8), 0 0 0 1px rgba(34,197,94,.06); }
+  .bento:hover::before, .bento:hover::after{ opacity:1; }
+  .bento > *{ position:relative; z-index:1; }
+
+  /* entrance */
+  @keyframes rise{ from{ opacity:0; transform:translateY(18px) scale(.985);} to{ opacity:1; transform:translateY(0) scale(1);} }
+  .rise{ animation:rise .7s cubic-bezier(.22,1,.36,1) both; }
+  .d1{ animation-delay:.05s } .d2{ animation-delay:.12s } .d3{ animation-delay:.19s }
+  .d4{ animation-delay:.26s } .d5{ animation-delay:.33s } .d6{ animation-delay:.40s }
+
+  /* pulse dot */
+  @keyframes pulse-ring{ 0%{ box-shadow:0 0 0 0 rgba(34,197,94,.55);} 70%{ box-shadow:0 0 0 9px rgba(34,197,94,0);} 100%{ box-shadow:0 0 0 0 rgba(34,197,94,0);} }
+  .pulse-dot{ animation:pulse-ring 2s cubic-bezier(.4,0,.6,1) infinite; }
+
+  /* radar */
+  @keyframes sweep{ to{ transform:rotate(360deg);} }
+  .radar-sweep{ transform-origin:center; animation:sweep 4s linear infinite; }
+  @keyframes radar-ping{ 0%{ transform:scale(.35); opacity:.9;} 100%{ transform:scale(1.9); opacity:0;} }
+  .radar-ping{ transform-origin:center; animation:radar-ping 2.6s cubic-bezier(0,0,.2,1) infinite; }
+  .radar-ping2{ animation-delay:1.3s; }
+
+  /* avatar float */
+  @keyframes floaty{ 0%,100%{ transform:translateY(0) rotate(0deg);} 50%{ transform:translateY(-6px) rotate(1.2deg);} }
+  .floaty{ animation:floaty 6s ease-in-out infinite; }
+  @keyframes spin-slow{ to{ transform:rotate(360deg);} }
+  .spin-slow{ transform-origin:center; animation:spin-slow 22s linear infinite; }
+
+  /* caret blink */
+  @keyframes blink{ 0%,49%{ opacity:1;} 50%,100%{ opacity:0;} }
+  .caret{ animation:blink 1s step-end infinite; }
+
+  /* marquee */
+  @keyframes marquee{ from{ transform:translateX(0);} to{ transform:translateX(-50%);} }
+  .marquee-track{ animation:marquee 22s linear infinite; }
+
+  /* copy check */
+  @keyframes pop{ 0%{ transform:scale(.4); opacity:0;} 60%{ transform:scale(1.25);} 100%{ transform:scale(1); opacity:1;} }
+  .pop{ animation:pop .35s cubic-bezier(.22,1,.36,1) both; }
+
+  /* terminal scrollbar */
+  .term-scroll::-webkit-scrollbar{ width:6px; }
+  .term-scroll::-webkit-scrollbar-thumb{ background:#27272A; border-radius:99px; }
+  .term-scroll::-webkit-scrollbar-track{ background:transparent; }
+
+  /* social hover */
+  .soc{ transition:transform .25s cubic-bezier(.22,1,.36,1), border-color .25s ease, background .25s ease, box-shadow .25s ease; }
+  .soc:hover{ transform:translateY(-2px); }
+  .soc:hover .soc-arrow{ transform:translate(2px,-2px); opacity:1; }
+  .soc-arrow{ transition:transform .25s ease, opacity .25s ease; opacity:.35; }
+
+  /* gradient text */
+  .grad-text{
+    background:linear-gradient(100deg,#F4F4F5 20%, #22C55E 55%, #F4F4F5 90%);
+    background-size:200% 100%;
+    -webkit-background-clip:text; background-clip:text; color:transparent;
+    animation:shine 6s ease-in-out infinite;
+  }
+  @keyframes shine{ 0%,100%{ background-position:0% 50%;} 50%{ background-position:100% 50%;} }
+
+  /* link underline */
+  .u-link{ background-image:linear-gradient(#22C55E,#22C55E); background-size:0% 1px; background-repeat:no-repeat; background-position:left 100%; transition:background-size .3s ease; }
+  .u-link:hover{ background-size:100% 1px; }
+
+  @media (prefers-reduced-motion: reduce){
+    *,*::before,*::after{ animation-duration:.01ms !important; animation-iteration-count:1 !important; transition-duration:.01ms !important; }
+  }
+</style>
+</head>
+
+<body class="antialiased">
+
+<!-- background -->
+<canvas id="bg-canvas" aria-hidden="true"></canvas>
+<div class="bg-grid" aria-hidden="true"></div>
+<div class="bg-glow" style="width:520px;height:520px;top:-180px;left:50%;transform:translateX(-50%);background:rgba(34,197,94,.10);" aria-hidden="true"></div>
+<div class="bg-glow" style="width:420px;height:420px;bottom:-160px;right:-120px;background:rgba(34,197,94,.06);" aria-hidden="true"></div>
+<div class="noise" aria-hidden="true"></div>
+
+<main class="relative z-10 mx-auto w-full max-w-6xl px-4 sm:px-6 pt-6 sm:pt-10 pb-8">
+
+  <!-- ===== HEADER ===== -->
+  <header class="rise flex items-center justify-between gap-4 mb-5 sm:mb-7">
+    <a href="#" class="flex items-center gap-3 group" aria-label="VST — на главную">
+      <span class="grid h-9 w-9 place-items-center rounded-xl border border-line bg-card font-mono text-[13px] font-bold text-accent transition group-hover:border-accent/60">V/</span>
+      <span class="leading-none">
+        <span class="block font-grotesk text-[15px] font-bold tracking-tight">VST<span class="text-accent">.</span></span>
+        <span class="block font-mono text-[10px] tracking-[0.22em] text-zinc2 mt-1">BENTO PROFILE</span>
+      </span>
+    </a>
+
+    <div class="flex items-center gap-2 sm:gap-3">
+      <span class="hidden sm:inline-flex items-center gap-2 rounded-full border border-line bg-card px-3 py-1.5 font-mono text-[11px] text-zinc2">
+        <span class="h-1.5 w-1.5 rounded-full bg-accent pulse-dot"></span>
+        <span id="header-status">Online · Open to work</span>
+      </span>
+      <span class="inline-flex items-center gap-2 rounded-full border border-line bg-card px-3 py-1.5 font-mono text-[11px] text-zinc2">
+        <span class="text-zinc3">UTC+4</span>
+        <span id="header-clock" class="text-mist tabular-nums">--:--:--</span>
+      </span>
+    </div>
+  </header>
+
+  <!-- ===== BENTO GRID: 4 cols desktop / 1 col mobile ===== -->
+  <section class="grid grid-cols-1 md:grid-cols-4 gap-4 sm:gap-5" id="bento-grid">
+
+    <!-- ===== TILE 1 · 2x2 MAIN PROFILE ===== -->
+    <article class="bento rise d1 md:col-span-2 md:row-span-2 p-6 sm:p-8 flex flex-col" data-tilt>
+      <!-- top row -->
+      <div class="flex items-start justify-between gap-4">
+        <!-- Abstract 3D-geometry avatar (pure SVG) -->
+        <div class="floaty shrink-0" aria-hidden="true">
+          <svg width="92" height="92" viewBox="0 0 120 120" fill="none" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Абстрактный аватар">
+            <defs>
+              <linearGradient id="ag1" x1="0" y1="0" x2="120" y2="120">
+                <stop offset="0%" stop-color="#22C55E"/><stop offset="100%" stop-color="#14532D"/>
+              </linearGradient>
+              <linearGradient id="ag2" x1="0" y1="0" x2="120" y2="120">
+                <stop offset="0%" stop-color="#F4F4F5"/><stop offset="100%" stop-color="#52525B"/>
+              </linearGradient>
+            </defs>
+            <!-- orbit ring -->
+            <g class="spin-slow">
+              <circle cx="60" cy="60" r="52" stroke="#27272A" stroke-width="1" stroke-dasharray="3 6"/>
+              <circle cx="60" cy="8" r="3.5" fill="#22C55E"/>
+              <circle cx="112" cy="60" r="2.5" fill="#F4F4F5" opacity=".7"/>
+            </g>
+            <!-- isometric cube -->
+            <g stroke-linejoin="round">
+              <path d="M60 22 L88 38 L88 70 L60 86 L32 70 L32 38 Z" stroke="url(#ag2)" stroke-width="1.4" fill="rgba(244,244,245,.03)"/>
+              <path d="M60 22 L88 38 L60 54 L32 38 Z" fill="url(#ag1)" opacity=".9"/>
+              <path d="M60 54 L88 38 L88 70 L60 86 Z" fill="#141416" stroke="#27272A" stroke-width="1"/>
+              <path d="M60 54 L32 38 L32 70 L60 86 Z" fill="#1C1C1F" stroke="#27272A" stroke-width="1"/>
+              <!-- inner V -->
+              <path d="M48 44 L60 62 L72 44" stroke="#0A0A0A" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+            </g>
+            <circle cx="60" cy="60" r="3" fill="#22C55E"/>
+          </svg>
+        </div>
+
+        <div class="text-right">
+          <span class="inline-flex items-center gap-2 rounded-full border border-accent/30 bg-accent/10 px-3 py-1.5 font-mono text-[11px] font-medium text-accent">
+            <span class="h-1.5 w-1.5 rounded-full bg-accent pulse-dot"></span>
+            Online · Open to work
+          </span>
+          <p class="mt-3 font-mono text-[11px] leading-relaxed text-zinc3">v3.0 // bento<br/>est. 2023</p>
+        </div>
+      </div>
+
+      <!-- name -->
+      <div class="mt-6">
+        <p class="font-mono text-[11px] tracking-[0.28em] text-accent">/ HELLO, I AM</p>
+        <h1 class="mt-2 font-grotesk text-5xl sm:text-6xl font-bold leading-[0.95] tracking-tight">
+          VST<span class="text-accent">.</span><br/>
+          <span class="grad-text">builder</span>
+        </h1>
+        <p class="mt-4 max-w-md text-[15px] leading-relaxed text-zinc2">
+          Создаю цифровые сервисы, автоматизацию и веб-проекты.
+          От Telegram-ботов до приватной инфраструктуры — быстро, чисто, без лишнего шума.
+        </p>
+      </div>
+
+      <!-- tags -->
+      <ul class="mt-5 flex flex-wrap gap-2" aria-label="Навыки">
+        <li class="rounded-full border border-line bg-base/60 px-3 py-1.5 font-mono text-[11px] text-mist">Web</li>
+        <li class="rounded-full border border-line bg-base/60 px-3 py-1.5 font-mono text-[11px] text-mist">Bots</li>
+        <li class="rounded-full border border-line bg-base/60 px-3 py-1.5 font-mono text-[11px] text-mist">Tech</li>
+        <li class="rounded-full border border-line bg-base/60 px-3 py-1.5 font-mono text-[11px] text-mist">VPN</li>
+        <li class="rounded-full border border-line bg-base/60 px-3 py-1.5 font-mono text-[11px] text-mist">Automation</li>
+        <li class="rounded-full border border-accent/40 bg-accent/10 px-3 py-1.5 font-mono text-[11px] text-accent">+12 skills</li>
+      </ul>
+
+      <!-- CTA -->
+      <div class="mt-auto pt-7">
+        <a href="https://t.me/vst_plag" target="_blank" rel="noopener noreferrer"
+           class="group flex items-center justify-between gap-3 rounded-2xl bg-accent px-5 py-4 font-grotesk text-[15px] font-bold text-base transition hover:brightness-110 active:scale-[0.99]">
+          <span class="flex items-center gap-3">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M21.9 4.6 18.8 19.3c-.23 1.02-.84 1.27-1.7.79l-4.7-3.47-2.27 2.18c-.25.25-.46.46-.95.46l.34-4.84 8.81-7.96c.38-.34-.09-.53-.6-.19L6.84 13.4 2.2 11.95c-1.01-.31-1.03-1.01.21-1.5L20.5 3.4c.84-.31 1.57.19 1.4 1.2Z"/></svg>
+            Написать в Telegram
+          </span>
+          <span class="font-mono text-[12px] opacity-70 transition group-hover:translate-x-1">→</span>
+        </a>
+        <div class="mt-4 flex items-center justify-between font-mono text-[11px] text-zinc3">
+          <span>12 проектов · 3 года в деле</span>
+          <span class="tabular-nums">ответ &lt; 1 часа</span>
+        </div>
+      </div>
+    </article>
+
+    <!-- ===== TILE 2 · 1x1 LOCATION + TIME ===== -->
+    <article class="bento rise d2 md:col-span-1 p-5 sm:p-6 flex flex-col" data-tilt>
+      <div class="flex items-center justify-between">
+        <p class="font-mono text-[10px] tracking-[0.24em] text-zinc3">LOCATION // TIME</p>
+        <span class="font-mono text-[10px] text-accent">● LIVE</span>
+      </div>
+
+      <!-- vector map-grid + radar -->
+      <div class="relative mt-4 flex-1 min-h-[120px] overflow-hidden rounded-xl border border-line bg-base/50">
+        <svg class="absolute inset-0 h-full w-full" viewBox="0 0 200 120" preserveAspectRatio="none" aria-hidden="true">
+          <defs>
+            <pattern id="mapgrid" width="16" height="16" patternUnits="userSpaceOnUse">
+              <path d="M16 0H0V16" fill="none" stroke="#27272A" stroke-width="0.6"/>
+            </pattern>
+            <linearGradient id="sweepg" x1="0" y1="0" x2="1" y2="0">
+              <stop offset="0%" stop-color="#22C55E" stop-opacity=".35"/>
+              <stop offset="100%" stop-color="#22C55E" stop-opacity="0"/>
+            </linearGradient>
+          </defs>
+          <rect width="200" height="120" fill="url(#mapgrid)"/>
+          <!-- abstract roads / river -->
+          <path d="M0 78 C 40 70, 70 88, 110 62 S 170 40, 200 52" stroke="#3F3F46" stroke-width="1.4" fill="none"/>
+          <path d="M0 30 C 50 38, 90 22, 140 34 S 180 30, 200 26" stroke="#27272A" stroke-width="1" fill="none"/>
+          <path d="M58 0 C 62 40, 52 80, 66 120" stroke="#27272A" stroke-width="1" fill="none"/>
+          <path d="M130 0 C 126 44, 138 84, 128 120" stroke="#27272A" stroke-width="1" fill="none"/>
+          <!-- radar rings -->
+          <g transform="translate(100,60)">
+            <circle class="radar-ping" r="26" fill="none" stroke="#22C55E" stroke-width="1"/>
+            <circle class="radar-ping radar-ping2" r="26" fill="none" stroke="#22C55E" stroke-width="1"/>
+            <circle r="26" fill="none" stroke="#22C55E" stroke-opacity=".35" stroke-width="1"/>
+            <circle r="15" fill="none" stroke="#22C55E" stroke-opacity=".25" stroke-width="1"/>
+            <!-- sweep -->
+            <g class="radar-sweep">
+              <path d="M0 0 L26 0 A26 26 0 0 0 0 -26 Z" fill="url(#sweepg)"/>
+              <line x1="0" y1="0" x2="26" y2="0" stroke="#22C55E" stroke-width="1.2"/>
+            </g>
+            <circle r="4" fill="#22C55E"/>
+            <circle r="1.8" fill="#0A0A0A"/>
+          </g>
+          <!-- blips -->
+          <circle cx="42" cy="34" r="2" fill="#F4F4F5" opacity=".8"/>
+          <circle cx="158" cy="82" r="2" fill="#F4F4F5" opacity=".5"/>
+          <circle cx="150" cy="24" r="1.6" fill="#22C55E" opacity=".7"/>
+        </svg>
+        <span class="absolute left-2 top-2 rounded bg-base/80 px-1.5 py-0.5 font-mono text-[9px] text-zinc2">55.75°N · 37.61°E</span>
+        <span class="absolute bottom-2 right-2 rounded bg-base/80 px-1.5 py-0.5 font-mono text-[9px] text-accent">RADAR · SCAN</span>
+      </div>
+
+      <div class="mt-4 flex items-end justify-between gap-3">
+        <div>
+          <p class="font-grotesk text-lg font-bold leading-none">Тольятти, RU</p>
+          <p class="mt-1.5 font-mono text-[11px] text-zinc2">Europe/Samara · UTC+4</p>
+        </div>
+        <div class="text-right">
+          <p id="clock" class="font-mono text-xl font-bold tabular-nums leading-none text-mist">--:--:--</p>
+          <p id="clock-date" class="mt-1.5 font-mono text-[10px] text-zinc3">—</p>
+        </div>
+      </div>
+    </article>
+
+    <!-- ===== TILE 3 · 1x1 DIRECT CONTACT (copy) ===== -->
+    <article class="bento rise d3 md:col-span-1 p-5 sm:p-6 flex flex-col" data-tilt>
+      <div class="flex items-center justify-between">
+        <p class="font-mono text-[10px] tracking-[0.24em] text-zinc3">DIRECT // CONTACT</p>
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#52525B" stroke-width="1.8" aria-hidden="true"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/></svg>
+      </div>
+
+      <h2 class="mt-4 font-grotesk text-xl font-bold leading-tight">Один клик —<br/>и ты со мной.</h2>
+      <p class="mt-2 text-[13px] leading-relaxed text-zinc2">Скопируй юзернейм и найди меня в мессенджере.</p>
+
+      <div class="mt-auto space-y-2 pt-5">
+        <button type="button" data-copy="@vst_plag" data-label="Telegram"
+          class="copy-btn group flex w-full items-center justify-between gap-3 rounded-xl border border-line bg-base/60 px-4 py-3 text-left transition hover:border-accent/50 hover:bg-accent/5 active:scale-[0.99]">
+          <span>
+            <span class="block font-mono text-[9px] tracking-[0.2em] text-zinc3">TELEGRAM</span>
+            <span class="block font-mono text-[14px] font-semibold text-mist">@vst_plag</span>
+          </span>
+          <span class="copy-state grid h-8 w-8 shrink-0 place-items-center rounded-lg border border-line text-zinc2 transition group-hover:border-accent/40 group-hover:text-accent" aria-hidden="true">
+            <svg class="copy-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/></svg>
+            <svg class="check-icon hidden" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M20 6 9 17l-5-5"/></svg>
+          </span>
+        </button>
+
+        <button type="button" data-copy="vst_plag" data-label="Discord"
+          class="copy-btn group flex w-full items-center justify-between gap-3 rounded-xl border border-line bg-base/60 px-4 py-3 text-left transition hover:border-accent/50 hover:bg-accent/5 active:scale-[0.99]">
+          <span>
+            <span class="block font-mono text-[9px] tracking-[0.2em] text-zinc3">DISCORD</span>
+            <span class="block font-mono text-[14px] font-semibold text-mist">vst_plag</span>
+          </span>
+          <span class="copy-state grid h-8 w-8 shrink-0 place-items-center rounded-lg border border-line text-zinc2 transition group-hover:border-accent/40 group-hover:text-accent" aria-hidden="true">
+            <svg class="copy-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/></svg>
+            <svg class="check-icon hidden" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M20 6 9 17l-5-5"/></svg>
+          </span>
+        </button>
+      </div>
+      <p class="copy-msg mt-3 h-4 font-mono text-[11px] text-accent" aria-live="polite"></p>
+    </article>
+
+    <!-- ===== TILE 4 · 2x1 FEATURED PROJECT ===== -->
+    <article class="bento rise d4 md:col-span-2 p-6 sm:p-7 overflow-hidden" data-tilt>
+      <!-- gradient backdrop (pure CSS + SVG) -->
+      <div class="pointer-events-none absolute inset-0" aria-hidden="true">
+        <div class="absolute -right-20 -top-24 h-64 w-64 rounded-full" style="background:radial-gradient(circle, rgba(34,197,94,.28), transparent 65%); filter:blur(10px);"></div>
+        <div class="absolute -left-16 -bottom-28 h-56 w-56 rounded-full" style="background:radial-gradient(circle, rgba(244,244,245,.10), transparent 65%); filter:blur(10px);"></div>
+        <svg class="absolute inset-0 h-full w-full opacity-[0.14]" viewBox="0 0 600 220" preserveAspectRatio="none">
+          <path d="M0 150 C 120 110, 220 180, 340 130 S 520 90, 600 120 L600 220 L0 220 Z" fill="#22C55E"/>
+          <path d="M0 175 C 140 140, 260 195, 380 155 S 540 125, 600 145 L600 220 L0 220 Z" fill="#F4F4F5" opacity=".35"/>
+        </svg>
+        <div class="absolute inset-0" style="background:linear-gradient(105deg, rgba(20,20,22,.92) 30%, rgba(20,20,22,.55) 65%, rgba(20,20,22,.15));"></div>
+      </div>
+
+      <div class="relative">
+        <div class="flex flex-wrap items-center gap-2">
+          <span class="rounded-full border border-accent/40 bg-accent/15 px-2.5 py-1 font-mono text-[10px] font-semibold tracking-wider text-accent">FEATURED // PROJECT</span>
+          <span class="rounded-full border border-line bg-base/70 px-2.5 py-1 font-mono text-[10px] text-zinc2">v2.4 · stable</span>
+          <span class="ml-auto hidden sm:inline font-mono text-[10px] text-zinc3">wireguard · zero-logs</span>
+        </div>
+
+        <h2 class="mt-4 font-grotesk text-3xl sm:text-4xl font-bold tracking-tight">VST <span class="text-accent">VPN</span></h2>
+        <p class="mt-2 max-w-md text-[14px] leading-relaxed text-zinc2">
+          Приватный доступ нового поколения. Шифрование WireGuard, 40+ локаций,
+          честный zero-logs и пинг ниже 30 мс — без рекламы и трекеров.
+        </p>
+
+        <div class="mt-5 flex flex-wrap items-center gap-2 font-mono text-[11px]">
+          <span class="rounded-lg border border-line bg-base/70 px-2.5 py-1.5 text-zinc2"><span class="text-mist font-semibold">99.9%</span> uptime</span>
+          <span class="rounded-lg border border-line bg-base/70 px-2.5 py-1.5 text-zinc2"><span class="text-mist font-semibold">&lt;30ms</span> ping</span>
+          <span class="rounded-lg border border-line bg-base/70 px-2.5 py-1.5 text-zinc2"><span class="text-mist font-semibold">40+</span> локаций</span>
+          <a href="https://github.com/vst-plag" target="_blank" rel="noopener noreferrer" class="u-link text-accent">Перейти →</a>
+        </div>
+      </div>
+    </article>
+
+    <!-- ===== TILE 5 · 2x1 SOCIALS ===== -->
+    <article class="bento rise d5 md:col-span-2 p-6 sm:p-7" data-tilt>
+      <div class="flex items-center justify-between">
+        <p class="font-mono text-[10px] tracking-[0.24em] text-zinc3">SOCIALS // LINKS</p>
+        <p class="font-mono text-[10px] text-zinc3">04 канала</p>
+      </div>
+
+      <div class="mt-5 grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <a href="https://t.me/vst_plag" target="_blank" rel="noopener noreferrer" class="soc group flex items-center gap-3.5 rounded-2xl border border-line bg-base/50 p-4 hover:border-[#229ED9]/60 hover:shadow-[0_0_32px_-8px_rgba(34,158,217,.45)]">
+          <span class="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-[#229ED9]/15 text-[#229ED9]">
+            <svg width="21" height="21" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M21.9 4.6 18.8 19.3c-.23 1.02-.84 1.27-1.7.79l-4.7-3.47-2.27 2.18c-.25.25-.46.46-.95.46l.34-4.84 8.81-7.96c.38-.34-.09-.53-.6-.19L6.84 13.4 2.2 11.95c-1.01-.31-1.03-1.01.21-1.5L20.5 3.4c.84-.31 1.57.19 1.4 1.2Z"/></svg>
+          </span>
+          <span class="min-w-0 flex-1">
+            <span class="block font-grotesk text-[15px] font-bold leading-none">Telegram</span>
+            <span class="mt-1 block truncate font-mono text-[11px] text-zinc2">@vst_plag</span>
+          </span>
+          <span class="soc-arrow font-mono text-[14px] text-mist">↗</span>
+        </a>
+
+        <a href="https://github.com/vst-plag" target="_blank" rel="noopener noreferrer" class="soc group flex items-center gap-3.5 rounded-2xl border border-line bg-base/50 p-4 hover:border-mist/50 hover:shadow-[0_0_32px_-8px_rgba(244,244,245,.35)]">
+          <span class="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-mist/10 text-mist">
+            <svg width="21" height="21" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 .5C5.65.5.5 5.65.5 12c0 5.08 3.29 9.39 7.86 10.91.58.11.79-.25.79-.55v-2.17c-3.2.7-3.87-1.36-3.87-1.36-.52-1.33-1.28-1.69-1.28-1.69-1.04-.71.08-.7.08-.7 1.15.08 1.76 1.19 1.76 1.19 1.03 1.76 2.69 1.25 3.35.96.1-.75.4-1.25.72-1.54-2.55-.29-5.23-1.28-5.23-5.68 0-1.26.45-2.28 1.19-3.09-.12-.29-.52-1.46.11-3.05 0 0 .97-.31 3.17 1.18a11 11 0 0 1 5.78 0c2.2-1.49 3.17-1.18 3.17-1.18.63 1.59.23 2.76.11 3.05.74.81 1.19 1.83 1.19 3.09 0 4.41-2.69 5.38-5.25 1.28 1.06.82 2.24.82 3.59v2.32c0 .3.2.67.8.55A11.51 11.51 0 0 0 23.5 12C23.5 5.65 18.35.5 12 .5Z"/></svg>
+          </span>
+          <span class="min-w-0 flex-1">
+            <span class="block font-grotesk text-[15px] font-bold leading-none">GitHub</span>
+            <span class="mt-1 block truncate font-mono text-[11px] text-zinc2">vst-plag</span>
+          </span>
+          <span class="soc-arrow font-mono text-[14px] text-mist">↗</span>
+        </a>
+
+        <a href="https://steamcommunity.com/id/vst_plag" target="_blank" rel="noopener noreferrer" class="soc group flex items-center gap-3.5 rounded-2xl border border-line bg-base/50 p-4 hover:border-[#66C0F4]/60 hover:shadow-[0_0_32px_-8px_rgba(102,192,244,.45)]">
+          <span class="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-[#66C0F4]/15 text-[#66C0F4]">
+            <svg width="21" height="21" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M11.98 0a12 12 0 0 0-9.9 18.93l4.6 2.77a.6.6 0 0 0 .8-.2l1.6-2.77a.6.6 0 0 0-.2-.8l-2.5-1.5a.6.6 0 0 1-.3-.8l.4-1.1a.6.6 0 0 1 .6-.4h2.9a.6.6 0 0 0 .5-.3l1.6-2.4a.6.6 0 0 1 .5-.3h1.2a.6.6 0 0 0 .5-.3l1.6-2.4a.6.6 0 0 1 .5-.3h.1A12 12 0 0 0 12 0Zm4.8 8.2a2 2 0 1 1 0-4 2 2 0 0 1 0 4Zm-4.9 4.1-1.7 2.9a.6.6 0 0 1-.8.2l-4.6-2.8a.6.6 0 0 1-.2-.8l1.6-2.8a.6.6 0 0 1 .5-.3h3.4a.6.6 0 0 1 .5.3l2.3 3.3a.6.6 0 0 1 0 .6Z" transform="scale(.95) translate(.6 .6)"/></svg>
+          </span>
+          <span class="min-w-0 flex-1">
+            <span class="block font-grotesk text-[15px] font-bold leading-none">Steam</span>
+            <span class="mt-1 block truncate font-mono text-[11px] text-zinc2">/id/vst_plag</span>
+          </span>
+          <span class="soc-arrow font-mono text-[14px] text-mist">↗</span>
+        </a>
+
+        <a href="https://www.youtube.com/@vst_plag" target="_blank" rel="noopener noreferrer" class="soc group flex items-center gap-3.5 rounded-2xl border border-line bg-base/50 p-4 hover:border-[#FF0033]/60 hover:shadow-[0_0_32px_-8px_rgba(255,0,51,.45)]">
+          <span class="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-[#FF0033]/15 text-[#FF4D6D]">
+            <svg width="21" height="21" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M23.5 6.2a3 3 0 0 0-2.12-2.14C19.5 3.55 12 3.55 12 3.55s-7.5 0-9.38.51A3 3 0 0 0 .5 6.2 31.3 31.3 0 0 0 0 12a31.3 31.3 0 0 0 .5 5.8 3 3 0 0 0 2.12 2.14c1.88.51 9.38.51 9.38.51s7.5 0 9.38-.51a3 3 0 0 0 2.12-2.14A31.3 31.3 0 0 0 24 12a31.3 31.3 0 0 0-.5-5.8ZM9.6 15.6V8.4l6.27 3.6L9.6 15.6Z"/></svg>
+          </span>
+          <span class="min-w-0 flex-1">
+            <span class="block font-grotesk text-[15px] font-bold leading-none">YouTube</span>
+            <span class="mt-1 block truncate font-mono text-[11px] text-zinc2">@vst_plag</span>
+          </span>
+          <span class="soc-arrow font-mono text-[14px] text-mist">↗</span>
+        </a>
+      </div>
+    </article>
+
+    <!-- ===== TILE 6 · 2x1 MINI-TERMINAL ===== -->
+    <article class="bento rise d6 md:col-span-2 p-0 flex flex-col" data-tilt id="terminal-card">
+      <div class="flex items-center gap-2 border-b border-line px-5 py-3.5">
+        <span class="h-2.5 w-2.5 rounded-full bg-[#FF5F57]"></span>
+        <span class="h-2.5 w-2.5 rounded-full bg-[#FEBC2E]"></span>
+        <span class="h-2.5 w-2.5 rounded-full bg-accent"></span>
+        <span class="ml-2 font-mono text-[11px] text-zinc2">vst@bento: ~/profile</span>
+        <span class="ml-auto rounded border border-line px-1.5 py-0.5 font-mono text-[9px] text-zinc3">zsh</span>
+      </div>
+
+      <div id="term-body" class="term-scroll flex-1 cursor-text overflow-y-auto px-5 py-4 font-mono text-[12.5px] leading-[1.7] min-h-[150px] max-h-[220px]">
+        <div id="term-output" class="whitespace-pre-wrap break-words text-zinc2"></div>
+        <div class="mt-1 flex items-center gap-2">
+          <span class="shrink-0 text-accent">➜</span>
+          <span class="shrink-0 text-[#66C0F4]">~</span>
+          <input id="term-input" type="text" autocomplete="off" autocapitalize="off" spellcheck="false"
+                 class="w-full bg-transparent font-mono text-[12.5px] text-mist outline-none placeholder:text-zinc3"
+                 placeholder="введи help…" aria-label="Командная строка терминала" />
+          <span class="caret inline-block h-4 w-[7px] shrink-0 bg-accent" aria-hidden="true"></span>
+        </div>
+      </div>
+
+      <div class="flex flex-wrap items-center gap-x-4 gap-y-1 border-t border-line px-5 py-2.5 font-mono text-[10px] text-zinc3">
+        <span>команды:</span>
+        <button type="button" class="term-chip u-link text-zinc2 hover:text-accent" data-cmd="help">help</button>
+        <button type="button" class="term-chip u-link text-zinc2 hover:text-accent" data-cmd="links">links</button>
+        <button type="button" class="term-chip u-link text-zinc2 hover:text-accent" data-cmd="vpn">vpn</button>
+        <button type="button" class="term-chip u-link text-zinc2 hover:text-accent" data-cmd="clear">clear</button>
+        <span class="ml-auto hidden sm:inline">кликни по окну и печатай</span>
+      </div>
+    </article>
+  </section>
+
+  <!-- ===== FOOTER ===== -->
+  <footer class="rise d6 mt-6 flex flex-col sm:flex-row items-center justify-between gap-3 border-t border-line pt-5 font-mono text-[11px] text-zinc3">
+    <p>© 2026 VST · собрано в одном HTML-файле</p>
+    <div class="flex items-center gap-4">
+      <span class="hidden sm:inline">Tailwind · Canvas · SVG</span>
+      <a href="#bento-grid" class="u-link text-zinc2 hover:text-accent">наверх ↑</a>
+    </div>
+  </footer>
+
+  <!-- marquee strip -->
+  <div class="mt-5 overflow-hidden rounded-full border border-line bg-card py-2" aria-hidden="true">
+    <div class="marquee-track flex w-max gap-8 whitespace-nowrap font-mono text-[10px] tracking-[0.3em] text-zinc3">
+      <span>WEB ✦ BOTS ✦ TECH ✦ VPN ✦ AUTOMATION ✦ OPEN TO WORK ✦ WEB ✦ BOTS ✦ TECH ✦ VPN ✦ AUTOMATION ✦ OPEN TO WORK ✦&nbsp;</span>
+      <span>WEB ✦ BOTS ✦ TECH ✦ VPN ✦ AUTOMATION ✦ OPEN TO WORK ✦ WEB ✦ BOTS ✦ TECH ✦ VPN ✦ AUTOMATION ✦ OPEN TO WORK ✦&nbsp;</span>
+    </div>
+  </div>
+</main>
+
+<script>
+/* ============================================================
+   VST Bento — vanilla JS: spotlight, tilt, clock, copy, terminal, canvas
+   ============================================================ */
+(function(){
+  'use strict';
+  const prefersReduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const isTouch = window.matchMedia('(hover: none)').matches;
+
+  /* ---------- 1. Spotlight + 3D Tilt ---------- */
+  const cards = document.querySelectorAll('[data-tilt]');
+  cards.forEach(card => {
+    card.addEventListener('pointermove', (e) => {
+      const r = card.getBoundingClientRect();
+      const x = e.clientX - r.left, y = e.clientY - r.top;
+      card.style.setProperty('--mx', x + 'px');
+      card.style.setProperty('--my', y + 'px');
+      if (prefersReduced || isTouch) return;
+      const rx = ((y / r.height) - 0.5) * -5;   // max ~2.5deg
+      const ry = ((x / r.width) - 0.5) * 5;
+      card.style.transform = `perspective(900px) rotateX(${rx.toFixed(2)}deg) rotateY(${ry.toFixed(2)}deg) translateZ(0)`;
+    });
+    card.addEventListener('pointerleave', () => {
+      card.style.transform = 'perspective(900px) rotateX(0deg) rotateY(0deg)';
+    });
+  });
+
+  /* ---------- 2. Live clock (Europe/Samara, UTC+4) ---------- */
+  const clockEl = document.getElementById('clock');
+  const dateEl  = document.getElementById('clock-date');
+  const headEl  = document.getElementById('header-clock');
+  const TZ = 'Europe/Samara';
+  function tickClock(){
+    const now = new Date();
+    const time = new Intl.DateTimeFormat('ru-RU', { timeZone: TZ, hour:'2-digit', minute:'2-digit', second:'2-digit', hour12:false }).format(now);
+    const date = new Intl.DateTimeFormat('ru-RU', { timeZone: TZ, weekday:'short', day:'2-digit', month:'short' }).format(now);
+    if (clockEl) clockEl.textContent = time;
+    if (headEl)  headEl.textContent  = time;
+    if (dateEl)  dateEl.textContent  = date;
+  }
+  tickClock();
+  setInterval(tickClock, 1000);
+
+  /* ---------- 3. Copy-to-clipboard with check animation ---------- */
+  document.querySelectorAll('.copy-btn').forEach(btn => {
+    btn.addEventListener('click', async () => {
+      const text = btn.getAttribute('data-copy') || '';
+      const label = btn.getAttribute('data-label') || 'Юзернейм';
+      const msg = btn.closest('article')?.querySelector('.copy-msg');
+      const copyIcon = btn.querySelector('.copy-icon');
+      const checkIcon = btn.querySelector('.check-icon');
+      const state = btn.querySelector('.copy-state');
+      try { await navigator.clipboard.writeText(text); }
+      catch(e){
+        // fallback for non-secure contexts
+        const ta = document.createElement('textarea');
+        ta.value = text; ta.style.position='fixed'; ta.style.opacity='0';
+        document.body.appendChild(ta); ta.select();
+        try { document.execCommand('copy'); } catch(_){}
+        ta.remove();
+      }
+      if (copyIcon) copyIcon.classList.add('hidden');
+      if (checkIcon){ checkIcon.classList.remove('hidden'); checkIcon.classList.add('pop'); }
+      if (state){ state.classList.add('border-accent/60','text-accent','bg-accent/10'); }
+      if (msg) msg.textContent = '✓ Скопировано! ' + label + ': ' + text;
+      setTimeout(() => {
+        if (copyIcon) copyIcon.classList.remove('hidden');
+        if (checkIcon){ checkIcon.classList.add('hidden'); checkIcon.classList.remove('pop'); }
+        if (state){ state.classList.remove('border-accent/60','text-accent','bg-accent/10'); }
+        if (msg) msg.textContent = '';
+      }, 2200);
+    });
+  });
+
+  /* ---------- 4. Interactive terminal ---------- */
+  const termBody  = document.getElementById('term-body');
+  const termOut   = document.getElementById('term-output');
+  const termInput = document.getElementById('term-input');
+  const termCard  = document.getElementById('terminal-card');
+
+  function print(html, cls){
+    const line = document.createElement('div');
+    if (cls) line.className = cls;
+    line.innerHTML = html;
+    termOut.appendChild(line);
+    termBody.scrollTop = termBody.scrollHeight;
+  }
+  function printPlain(text, cls){ print(escapeHtml(text), cls); }
+  function escapeHtml(s){
+    return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+  }
+
+  const HELP = [
+    'Доступные команды:',
+    '  help      — показать справку',
+    '  links     — все ссылки профиля',
+    '  vpn       — про главный проект VST VPN',
+    '  whoami    — кто такой VST',
+    '  time      — текущее время (UTC+4)',
+    '  contact   — как связаться',
+    '  clear     — очистить терминал',
+  ].join('\n');
+
+  const LINKS = [
+    'Telegram  → https://t.me/vst_plag',
+    'GitHub    → https://github.com/vst-plag',
+    'Steam     → https://steamcommunity.com/id/vst_plag',
+    'YouTube   → https://www.youtube.com/@vst_plag',
+  ].join('\n');
+
+  function runCommand(raw){
+    const cmd = (raw || '').trim();
+    printPlain('➜ ~ ' + cmd, 'text-mist');
+    const c = cmd.toLowerCase();
+    if (c === '') return;
+    if (c === 'help') printPlain(HELP, 'text-zinc2');
+    else if (c === 'links') printPlain(LINKS, 'text-zinc2');
+    else if (c === 'clear'){ termOut.innerHTML=''; return; }
+    else if (c === 'whoami') printPlain('VST — builder. Создаю цифровые сервисы, автоматизацию и веб-проекты. Web · Bots · Tech.', 'text-zinc2');
+    else if (c === 'vpn') printPlain('VST VPN v2.4 — приватный доступ нового поколения. WireGuard, zero-logs, 40+ локаций, пинг <30ms. Подробнее — в плитке проекта выше.', 'text-zinc2');
+    else if (c === 'contact') printPlain('Telegram: @vst_plag · Discord: vst_plag · статус: Online / Open to work', 'text-zinc2');
+    else if (c === 'time'){
+      const t = new Intl.DateTimeFormat('ru-RU', { timeZone: TZ, hour:'2-digit', minute:'2-digit', second:'2-digit', hour12:false }).format(new Date());
+      printPlain('Тольятти (UTC+4): ' + t, 'text-zinc2');
+    }
+    else if (c === 'date'){
+      const d = new Intl.DateTimeFormat('ru-RU', { timeZone: TZ, weekday:'long', day:'numeric', month:'long', year:'numeric' }).format(new Date());
+      printPlain(d, 'text-zinc2');
+    }
+    else if (c === 'sudo') printPlain('nice try. доступ запрещён :)', 'text-accent');
+    else if (c === 'exit' || c === 'quit') printPlain('терминал нельзя закрыть — он часть профиля. попробуй: help', 'text-zinc2');
+    else if (c.startsWith('echo ')) printPlain(cmd.slice(5), 'text-zinc2');
+    else printPlain('команда не найдена: "' + cmd + '". введи help', 'text-[#FF5F57]');
+  }
+
+  // boot sequence (typing effect)
+  const bootLines = [
+    { t:'$ ./init_profile --user vst', cls:'text-mist' },
+    { t:'[ok] загрузка модулей: web, bots, tech', cls:'text-zinc3' },
+    { t:'[ok] статус: Online / Open to work', cls:'text-accent' },
+    { t:'[ok] локация: Тольятти, RU (UTC+4)', cls:'text-zinc3' },
+    { t:'готово. введи "help" для списка команд.', cls:'text-zinc2' },
+  ];
+  let booted = false;
+  function boot(){
+    if (booted) return; booted = true;
+    let i = 0;
+    (function next(){
+      if (i >= bootLines.length) return;
+      const line = bootLines[i++];
+      // typewriter for first line
+      if (i === 1){
+        let j = 0;
+        const full = line.t;
+        const div = document.createElement('div');
+        div.className = line.cls;
+        termOut.appendChild(div);
+        const iv = setInterval(() => {
+          div.textContent = full.slice(0, ++j);
+          termBody.scrollTop = termBody.scrollHeight;
+          if (j >= full.length){ clearInterval(iv); setTimeout(next, 180); }
+        }, 28);
+      } else {
+        printPlain(line.t, line.cls);
+        setTimeout(next, 220);
+      }
+    })();
+  }
+  // start boot when terminal scrolls into view (or immediately if visible)
+  if ('IntersectionObserver' in window){
+    const io = new IntersectionObserver((entries) => {
+      entries.forEach(en => { if (en.isIntersecting){ boot(); io.disconnect(); } });
+    }, { threshold: 0.25 });
+    io.observe(termCard);
+    setTimeout(boot, 3500); // fallback
+  } else { boot(); }
+
+  termInput.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter'){
+      runCommand(termInput.value);
+      termInput.value = '';
+    }
+  });
+  termCard.addEventListener('click', (e) => {
+    if (e.target.closest('button')) return;
+    termInput.focus();
+  });
+  document.querySelectorAll('.term-chip').forEach(chip => {
+    chip.addEventListener('click', () => {
+      runCommand(chip.getAttribute('data-cmd'));
+      termInput.focus();
+    });
+  });
+
+  /* ---------- 5. Canvas background: drifting particles + links ---------- */
+  const canvas = document.getElementById('bg-canvas');
+  const ctx = canvas.getContext('2d');
+  let W, H, parts = [], mouse = { x: -9999, y: -9999 };
+  function resize(){
+    W = canvas.width = window.innerWidth;
+    H = canvas.height = window.innerHeight;
+    const n = Math.min(70, Math.floor(W * H / 22000));
+    parts = Array.from({ length: n }, () => ({
+      x: Math.random() * W, y: Math.random() * H,
+      vx: (Math.random() - .5) * .28, vy: (Math.random() - .5) * .28,
+      r: Math.random() * 1.6 + .6,
+    }));
+  }
+  resize();
+  window.addEventListener('resize', resize);
+  window.addEventListener('pointermove', (e) => { mouse.x = e.clientX; mouse.y = e.clientY; });
+  window.addEventListener('pointerleave', () => { mouse.x = -9999; mouse.y = -9999; });
+
+  function draw(){
+    ctx.clearRect(0, 0, W, H);
+    for (const p of parts){
+      p.x += p.vx; p.y += p.vy;
+      if (p.x < 0 || p.x > W) p.vx *= -1;
+      if (p.y < 0 || p.y > H) p.vy *= -1;
+      // gentle attraction to cursor
+      const dx = mouse.x - p.x, dy = mouse.y - p.y;
+      const d2 = dx*dx + dy*dy;
+      if (d2 < 22000){ p.x += dx * 0.0016; p.y += dy * 0.0016; }
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(244,244,245,0.16)';
+      ctx.fill();
+    }
+    // links
+    for (let i = 0; i < parts.length; i++){
+      for (let j = i + 1; j < parts.length; j++){
+        const a = parts[i], b = parts[j];
+        const dx = a.x - b.x, dy = a.y - b.y;
+        const d = Math.hypot(dx, dy);
+        if (d < 130){
+          ctx.beginPath();
+          ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y);
+          ctx.strokeStyle = `rgba(34,197,94,${(1 - d / 130) * 0.10})`;
+          ctx.lineWidth = 1;
+          ctx.stroke();
+        }
+      }
+    }
+    if (!prefersReduced) requestAnimationFrame(draw);
+  }
+  draw();
+})();
+</script>
+</body>
+</html>
